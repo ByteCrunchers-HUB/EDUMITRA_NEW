@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: edumitra-api
+    runtime: python
+    rootDir: backend
+    plan: free
+    buildCommand: pip install --upgrade pip && pip install fastapi "uvicorn[standard]" pydantic pydantic-settings email-validator python-multipart "sqlalchemy[asyncio]" greenlet aiosqlite argon2-cffi pyjwt httpx
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: FEEDBACK_HMAC_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        value: sqlite+aiosqlite:///./edumitra.db
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
