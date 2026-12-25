@@ -1,126 +1,121 @@
-import { useQuery } from "@tanstack/react-query";
 import React, { useState } from "react";
-import { Text, TextInput, View } from "react-native";
+import { Pressable, Text, TextInput, View } from "react-native";
 import { Badge, Card, PrimaryButton, Screen, SectionTitle, usePalette } from "../../src/components/ui";
 import { api } from "../../src/services/api";
 
+const EXAMPLES = [
+  "I understand binary trees, but I struggle with inorder traversal using a stack.",
+  "AVL tree LR double rotation is confusing during exams.",
+  "BCNF decomposition steps feel unclear with composite candidate keys.",
+];
+
 export default function FrictionScreen() {
   const c = usePalette();
-  const [feedbackText, setFeedbackText] = useState(
-    "I understand binary trees, but I struggle with inorder traversal."
-  );
-  const [submitting, setSubmitting] = useState(false);
-  const [submitResult, setSubmitResult] = useState<any>(null);
+  const [section, setSection] = useState("C");
+  const [text, setText] = useState(EXAMPLES[0]);
+  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState<any>(null);
 
-  const { data: courses } = useQuery({
-    queryKey: ["syllabus-courses"],
-    queryFn: async () => (await api.get("/syllabus/courses")).data,
-  });
-
-  const dsCourse = courses?.courses?.find((x: any) => x.code === "241CS003") ?? courses?.courses?.[0];
-
-  const { data: friction, refetch } = useQuery({
-    queryKey: ["course-friction", dsCourse?.id],
-    enabled: Boolean(dsCourse?.id),
-    queryFn: async () => (await api.get(`/friction/courses/${dsCourse.id}`)).data,
-  });
-
-  async function handleSubmit() {
-    if (!dsCourse) return;
-    setSubmitting(true);
+  async function analyze() {
+    if (!text.trim()) return;
+    setLoading(true);
     try {
-      const { data } = await api.post("/friction/feedback", {
-        subject_id: dsCourse.id,
-        text: feedbackText,
-      });
-      setSubmitResult(data);
-      refetch();
+      const { data } = await api.post("/demo/feedback/analyze", { text, section });
+      setResult(data);
     } finally {
-      setSubmitting(false);
+      setLoading(false);
     }
   }
 
   return (
     <Screen>
+      <Badge label="ANONYMOUS NLP PIPELINE • PII SCRUBBED" tone="accent" />
       <SectionTitle
-        title="Academic Friction Detector"
-        subtitle="Evidence-backed concept difficulty + anonymous student feedback"
+        title="Academic Friction & Feedback"
+        subtitle="Contrastive clause NLP maps exactly what you know vs. where you struggle"
       />
 
       <Card style={{ gap: 10 }}>
-        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-          <Text style={{ fontWeight: "800", color: c.text, fontSize: 15 }}>
-            Submit Anonymous Feedback
-          </Text>
-          <Badge label="PII Scrubbed" tone="accent" />
+        <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
+          <Text style={{ fontSize: 12, fontWeight: "700", color: c.textMuted, marginRight: 4 }}>Section:</Text>
+          {["A", "B", "C", "D"].map((s) => (
+            <Pressable
+              key={s}
+              onPress={() => setSection(s)}
+              style={{
+                paddingHorizontal: 12,
+                paddingVertical: 6,
+                borderRadius: 8,
+                backgroundColor: section === s ? c.primary : c.surfaceAlt,
+              }}
+            >
+              <Text style={{ color: section === s ? "#FFF" : c.text, fontWeight: "800", fontSize: 12 }}>{s}</Text>
+            </Pressable>
+          ))}
         </View>
+
         <TextInput
           multiline
-          numberOfLines={3}
-          value={feedbackText}
-          onChangeText={setFeedbackText}
-          placeholder="Describe what you understand and what you struggle with..."
+          value={text}
+          onChangeText={setText}
+          placeholder="Example: My roll no is 24A91A0501. I understand X, but I struggle with Y..."
           placeholderTextColor={c.textMuted}
           style={{
             borderWidth: 1,
             borderColor: c.border,
-            borderRadius: 10,
+            borderRadius: 12,
             padding: 12,
             color: c.text,
-            minHeight: 78,
+            minHeight: 86,
             textAlignVertical: "top",
           }}
         />
-        <PrimaryButton
-          label={`Analyze & Submit (${dsCourse?.code ?? "Course"})`}
-          onPress={handleSubmit}
-          loading={submitting}
-          variant="accent"
-        />
-        {submitResult ? (
-          <View style={{ backgroundColor: c.surfaceAlt, padding: 10, borderRadius: 10, gap: 4 }}>
-            <Text style={{ fontSize: 12, fontWeight: "800", color: c.success }}>
-              Stored Anonymously • Scrubbed: "{submitResult.scrubbed_preview}"
-            </Text>
-            {submitResult.mapped_concepts?.map((m: any, idx: number) => (
-              <Text key={idx} style={{ fontSize: 12, color: c.textMuted }}>
-                • Mapped to <Text style={{ fontWeight: "700", color: c.text }}>{m.concept}</Text> (sim{" "}
-                {m.similarity}, sentiment {m.sentiment})
-              </Text>
-            ))}
-          </View>
-        ) : null}
+
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+          {EXAMPLES.map((ex, i) => (
+            <Pressable
+              key={i}
+              onPress={() => setText(ex)}
+              style={{ backgroundColor: c.surfaceAlt, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999 }}
+            >
+              <Text style={{ fontSize: 11, color: c.primary, fontWeight: "700" }}>Try Example {i + 1}</Text>
+            </Pressable>
+          ))}
+        </View>
+
+        <PrimaryButton label="Run NLP Analysis & Submit Anonymously" onPress={analyze} loading={loading} variant="accent" />
       </Card>
 
-      <SectionTitle
-        title={`Concept Friction — ${friction?.subject?.code ?? "241CS003"}`}
-        subtitle={`${friction?.total_anonymous_feedback ?? 0} anonymous submissions • k-anonymity ${
-          friction?.k_anonymity_met ? "verified" : "pending"
-        }`}
-      />
-
-      {friction?.concepts?.map((item: any) => (
-        <Card key={item.concept_id} style={{ gap: 8 }}>
-          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-            <Text style={{ fontSize: 16, fontWeight: "800", color: c.text, flex: 1 }}>
-              {item.concept_name}
-            </Text>
-            <Badge
-              label={`Friction ${item.friction_score}`}
-              tone={item.friction_score >= 60 ? "danger" : "warning"}
-            />
-          </View>
-          <Text style={{ fontSize: 13, color: c.textMuted }}>
-            Error Rate: {item.error_rate_percent}% • Sample: {item.sample_size} • Feedback mentions:{" "}
-            {item.feedback_mentions} • Confidence: {item.confidence_band.toUpperCase()}
+      {result ? (
+        <Card style={{ gap: 10 }}>
+          <Badge label={`Saved Anonymously • Total Feedback: ${result.total_feedback}`} tone="success" />
+          <Text style={{ fontSize: 12, color: c.textMuted }}>
+            <Text style={{ fontWeight: "800", color: c.text }}>Scrubbed Text: </Text>
+            {result.scrubbed_text}
           </Text>
-          {item.evidence?.suggested_intervention ? (
-            <Text style={{ fontSize: 12, color: c.primary, fontWeight: "600" }}>
-              Suggested Action: {item.evidence.suggested_intervention}
-            </Text>
-          ) : null}
+          <View style={{ gap: 6 }}>
+            <Text style={{ fontSize: 13, fontWeight: "800", color: c.text }}>Mapped Syllabus Concepts</Text>
+            {result.mapped_concepts.map((m: any, i: number) => (
+              <View key={i} style={{ flexDirection: "row", justifyContent: "space-between", backgroundColor: c.surfaceAlt, padding: 8, borderRadius: 8 }}>
+                <Text style={{ fontSize: 13, fontWeight: "700", color: c.text }}>{m.concept}</Text>
+                <Badge
+                  label={m.sentiment < 0 ? `Struggle (${m.similarity})` : `Clear (${m.similarity})`}
+                  tone={m.sentiment < 0 ? "danger" : "success"}
+                />
+              </View>
+            ))}
+          </View>
+          <View style={{ gap: 6 }}>
+            <Text style={{ fontSize: 13, fontWeight: "800", color: c.text }}>Live Topic Clusters (Faculty View)</Text>
+            {result.updated_clusters.slice(0, 4).map((cl: any) => (
+              <View key={cl.theme} style={{ flexDirection: "row", justifyContent: "space-between" }}>
+                <Text style={{ fontSize: 12, color: c.textMuted, flex: 1 }}>• {cl.theme}</Text>
+                <Text style={{ fontSize: 12, fontWeight: "800", color: c.primary }}>{cl.mentions} mentions</Text>
+              </View>
+            ))}
+          </View>
         </Card>
-      ))}
+      ) : null}
     </Screen>
   );
 }

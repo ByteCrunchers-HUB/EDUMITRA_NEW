@@ -53,30 +53,39 @@ async def generate_grounded_reply(
     )
 
     if settings.GEMINI_API_KEY:
-        try:
-            url = (
-                "https://generativelanguage.googleapis.com/v1beta/models/"
-                f"gemini-2.0-flash:generateContent?key={settings.GEMINI_API_KEY}"
-            )
-            payload = {
-                "contents": [
-                    {
-                        "parts": [
-                            {
-                                "text": f"{system_prompt}\n\nApproved Context:\n{context_block}\n\nStudent Question: {query}"
-                            }
-                        ]
-                    }
-                ]
-            }
-            async with httpx.AsyncClient(timeout=15.0) as client:
-                resp = await client.post(url, json=payload)
-                if resp.status_code == 200:
-                    data = resp.json()
-                    text = data["candidates"][0]["content"]["parts"][0]["text"]
-                    return {"answer": text, "citations": citations, "provider": "gemini"}
-        except Exception:
-            pass
+        gemini_models = ("gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash")
+        last_err = ""
+        headers = {"Content-Type": "application/json", "x-goog-api-key": settings.GEMINI_API_KEY}
+        payload = {
+            "contents": [
+                {
+                    "parts": [
+                        {
+                            "text": f"{system_prompt}\n\nApproved Context:\n{context_block}\n\nStudent Question: {query}"
+                        }
+                    ]
+                }
+            ]
+        }
+        async with httpx.AsyncClient(timeout=20.0) as client:
+            for model_name in gemini_models:
+                try:
+                    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent"
+                    resp = await client.post(url, headers=headers, json=payload)
+                    if resp.status_code == 200:
+                        data = resp.json()
+                        text = data["candidates"][0]["content"]["parts"][0]["text"]
+                        return {
+                            "answer": text,
+                            "citations": citations,
+                            "provider": f"gemini ({model_name})",
+                            "llm_active": True,
+                        }
+                    last_err = f"{model_name}: HTTP {resp.status_code} {resp.text[:160]}"
+                except Exception as exc:
+                    last_err = f"{model_name}: {exc}"
+    else:
+        last_err = "GEMINI_API_KEY not configured"
 
     if settings.OPENAI_API_KEY:
         try:
@@ -104,7 +113,13 @@ async def generate_grounded_reply(
 
     # Deterministic, syllabus-grounded synthesis fallback (always works in offline/hackathon demos)
     answer = _build_grounded_fallback(query, mode, subject_code, subject_title, retrieved)
-    return {"answer": answer, "citations": citations, "provider": "syllabus_rag_local"}
+    return {
+        "answer": answer,
+        "citations": citations,
+        "provider": "syllabus_rag_local",
+        "llm_active": False,
+        "fallback_reason": last_err,
+    }
 
 
 def _build_grounded_fallback(

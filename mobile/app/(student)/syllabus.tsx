@@ -6,22 +6,15 @@ import { api } from "../../src/services/api";
 
 export default function SyllabusExplorer() {
   const c = usePalette();
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedCode, setSelectedCode] = useState<string>("241CS003");
+  const [openUnits, setOpenUnits] = useState<Record<string, boolean>>({ "241CS003-3": true });
 
-  const { data: listData, isLoading } = useQuery({
-    queryKey: ["syllabus-courses"],
-    queryFn: async () => (await api.get("/syllabus/courses")).data,
+  const { data, isLoading } = useQuery({
+    queryKey: ["demo-syllabus-tree"],
+    queryFn: async () => (await api.get("/demo/syllabus-tree")).data,
   });
 
-  const activeId = selectedId ?? listData?.courses?.[0]?.id;
-
-  const { data: detail, isLoading: loadingDetail } = useQuery({
-    queryKey: ["syllabus-detail", activeId],
-    enabled: Boolean(activeId),
-    queryFn: async () => (await api.get(`/syllabus/courses/${activeId}`)).data,
-  });
-
-  if (isLoading) {
+  if (isLoading || !data) {
     return (
       <Screen>
         <ActivityIndicator size="large" color={c.primary} style={{ marginTop: 40 }} />
@@ -29,96 +22,113 @@ export default function SyllabusExplorer() {
     );
   }
 
+  const subject = data.subjects.find((s: any) => s.code === selectedCode) ?? data.subjects[0];
+
+  const toggleUnit = (key: string) => setOpenUnits((prev) => ({ ...prev, [key]: !prev[key] }));
+
   return (
     <Screen>
       <SectionTitle
-        title="Smart Syllabus Explorer"
-        subtitle="AU R24 • Program → Semester → Course → Unit → Concept"
+        title="Aditya University Syllabus"
+        subtitle="Subject → Unit → Topic → Subtopic → Prerequisite"
       />
 
+      {/* Subject Pills */}
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-        {listData?.courses?.map((course: any) => {
-          const isSel = course.id === activeId;
+        {data.subjects.map((s: any) => {
+          const active = s.code === subject.code;
           return (
             <Pressable
-              key={course.id}
-              onPress={() => setSelectedId(course.id)}
+              key={s.code}
+              onPress={() => setSelectedCode(s.code)}
               style={{
                 paddingHorizontal: 12,
                 paddingVertical: 8,
                 borderRadius: 12,
-                backgroundColor: isSel ? c.primary : c.surface,
+                backgroundColor: active ? c.navy : c.surface,
                 borderWidth: 1,
-                borderColor: isSel ? c.primary : c.border,
+                borderColor: active ? c.navy : c.border,
               }}
             >
-              <Text style={{ color: isSel ? "#FFF" : c.text, fontWeight: "700", fontSize: 12 }}>
-                {course.code}
+              <Text style={{ color: active ? "#FFF" : c.text, fontWeight: "800", fontSize: 12 }}>
+                {s.code}
               </Text>
             </Pressable>
           );
         })}
       </View>
 
-      {loadingDetail || !detail ? (
-        <ActivityIndicator color={c.primary} />
-      ) : (
-        <View style={{ gap: 12 }}>
-          <Card style={{ gap: 8 }}>
-            <View style={{ flexDirection: "row", justifyContent: "space-between", flexWrap: "wrap", gap: 6 }}>
-              <Badge label={`${detail.code} • ${detail.level}`} tone="primary" />
-              <Badge
-                label={`CIE ${detail.assessment.cie_max} / SEE ${detail.assessment.see_max}`}
-                tone="accent"
-              />
-            </View>
-            <Text style={{ fontSize: 20, fontWeight: "900", color: c.text }}>{detail.title}</Text>
-            <Text style={{ fontSize: 13, color: c.textMuted }}>
-              {detail.category} • LTPC: {detail.ltpc} • Credits: {detail.credits}
-            </Text>
-            {detail.prerequisites?.length > 0 ? (
-              <Text style={{ fontSize: 12, color: c.warning, fontWeight: "700" }}>
-                Prerequisites: {detail.prerequisites.map((p: any) => `${p.code} (${p.title})`).join(", ")}
-              </Text>
-            ) : null}
-          </Card>
+      {/* Subject Header */}
+      <Card style={{ backgroundColor: c.navy, borderColor: c.navy, gap: 6 }}>
+        <View style={{ flexDirection: "row", gap: 8 }}>
+          <Badge label={`${subject.code} • ${subject.level}`} tone="accent" />
+          <Badge label={subject.scheme} tone="primary" />
+        </View>
+        <Text style={{ color: "#FFFFFF", fontSize: 21, fontWeight: "900" }}>{subject.title}</Text>
+        <Text style={{ color: "#CBD5E1", fontSize: 12 }}>
+          LTPC: {subject.ltpc} • Credits: {subject.credits} • Official R24 Hierarchy
+        </Text>
+      </Card>
 
-          {detail.course_outcomes?.length > 0 ? (
-            <Card style={{ gap: 6 }}>
-              <Text style={{ fontWeight: "800", color: c.text, fontSize: 15 }}>Course Outcomes</Text>
-              {detail.course_outcomes.map((co: any) => (
-                <Text key={co.code} style={{ color: c.textMuted, fontSize: 13 }}>
-                  <Text style={{ fontWeight: "800", color: c.primary }}>{co.code}: </Text>
-                  {co.description}
+      {/* Expandable Unit -> Topic -> Subtopic -> Prerequisite Tree */}
+      {subject.units.map((u: any) => {
+        const key = `${subject.code}-${u.unit_number}`;
+        const isOpen = Boolean(openUnits[key]);
+        return (
+          <Card key={key} style={{ gap: 10 }}>
+            <Pressable
+              onPress={() => toggleUnit(key)}
+              style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}
+            >
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 11, fontWeight: "800", color: c.primary }}>
+                  UNIT {u.unit_number}
                 </Text>
-              ))}
-            </Card>
-          ) : null}
-
-          {detail.units?.map((u: any) => (
-            <Card key={u.id} style={{ gap: 8 }}>
-              <Text style={{ fontWeight: "800", color: c.text, fontSize: 15 }}>
-                Unit {u.unit_number}: {u.title}
+                <Text style={{ fontSize: 16, fontWeight: "800", color: c.text }}>{u.title}</Text>
+              </View>
+              <Text style={{ fontSize: 18, color: c.primary, fontWeight: "900" }}>
+                {isOpen ? "−" : "+"}
               </Text>
-              {u.topics.map((t: any) => (
-                <View key={t.id} style={{ paddingLeft: 10, borderLeftWidth: 2, borderLeftColor: c.accent, gap: 4 }}>
-                  <Text style={{ fontWeight: "700", color: c.text, fontSize: 13 }}>{t.title}</Text>
-                  <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-                    {t.concepts.map((con: any) => (
-                      <Badge key={con.id} label={con.name} tone="primary" />
+            </Pressable>
+
+            {isOpen
+              ? u.topics.map((t: any) => (
+                  <View
+                    key={t.title}
+                    style={{
+                      paddingLeft: 12,
+                      borderLeftWidth: 3,
+                      borderLeftColor: c.accent,
+                      gap: 8,
+                    }}
+                  >
+                    <Text style={{ fontSize: 14, fontWeight: "800", color: c.text }}>
+                      Topic: {t.title}
+                    </Text>
+                    {t.subtopics.map((sub: any) => (
+                      <View
+                        key={sub.name}
+                        style={{
+                          backgroundColor: c.surfaceAlt,
+                          padding: 10,
+                          borderRadius: 10,
+                          gap: 3,
+                        }}
+                      >
+                        <Text style={{ fontSize: 13, fontWeight: "700", color: c.text }}>
+                          • {sub.name}
+                        </Text>
+                        <Text style={{ fontSize: 11, color: c.warning, fontWeight: "700" }}>
+                          Prerequisite → {sub.prerequisite}
+                        </Text>
+                      </View>
                     ))}
                   </View>
-                </View>
-              ))}
-              {u.practice_notes ? (
-                <Text style={{ fontSize: 12, color: c.textMuted, fontStyle: "italic" }}>
-                  Practice: {u.practice_notes}
-                </Text>
-              ) : null}
-            </Card>
-          ))}
-        </View>
-      )}
+                ))
+              : null}
+          </Card>
+        );
+      })}
     </Screen>
   );
 }

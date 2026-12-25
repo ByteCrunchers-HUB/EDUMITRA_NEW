@@ -89,3 +89,36 @@ async def test_rbac_enforcement_across_roles(client):
     assert mentees.status_code == 200
     assert len(mentees.json()["mentees"]) >= 1
     assert (await client.get("/api/v1/coordinator/analytics", headers={"Authorization": f"Bearer {coord_token}"})).status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_hackathon_100_student_learning_loop(client):
+    # Syllabus tree: Subject -> Unit -> Topic -> Subtopic -> Prerequisite
+    tree = await client.get("/api/v1/demo/syllabus-tree")
+    assert tree.status_code == 200
+    assert len(tree.json()["subjects"]) >= 4
+
+    # Student analytics (marked sample data)
+    sa = await client.get("/api/v1/demo/student/analytics")
+    assert sa.status_code == 200
+    assert sa.json()["is_sample_data"] is True
+    assert len(sa.json()["learning_loop"]) == 6
+
+    # Faculty 100-student cohort analytics & heatmap
+    fa = await client.get("/api/v1/demo/faculty/analytics")
+    assert fa.status_code == 200
+    assert fa.json()["kpis"]["total_students"] == 100
+    assert len(fa.json()["section_comparison"]) == 4
+    assert len(fa.json()["heatmap"]) >= 5
+
+    # Targeted quiz submission updates trend deterministically
+    qz = await client.post("/api/v1/demo/student/practice-quiz/submit", json={"answers": {"q1": 1, "q2": 1, "q3": 0, "q4": 1, "q5": 1}})
+    assert qz.status_code == 200
+    assert qz.json()["score_percent"] == 80
+    assert "AVL Rotations" in qz.json()["weak_concepts"]
+
+    # Anonymous NLP feedback analyzer
+    fb = await client.post("/api/v1/demo/feedback/analyze", json={"text": "Roll 24A91A0501. I understand binary trees, but struggle with inorder traversal.", "section": "C"})
+    assert fb.status_code == 201
+    assert "[ROLL_NO]" in fb.json()["scrubbed_text"]
+    assert len(fb.json()["updated_clusters"]) >= 1
